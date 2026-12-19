@@ -13,7 +13,7 @@ WORK = os.environ.get("VLA_WORK", os.path.join(os.path.expanduser("~"), "vla_wor
 DATA_DIR = os.path.join(WORK, "data")
 
 
-def generate(robot, n_episodes, seed, noise=0.3, noise_prob=0.3):
+def generate(robot, n_episodes, seed, noise=0.3, noise_prob=0.3, grip_flip_prob=0.04):
     """Roll out the expert with injected action noise (DART-style); record clean labels."""
     env = ArmEnv(robot, seed=seed)
     rng = np.random.default_rng(seed + 1)
@@ -24,6 +24,8 @@ def generate(robot, n_episodes, seed, noise=0.3, noise_prob=0.3):
         env.reset()
         ei, es, ea = [], [], []
         done = False
+        flip_left = 0  # remaining steps of an injected gripper mistake
+        g = ACTION_DIM[robot] - 1
         while not done:
             ei.append(env.render())
             es.append(env.state())
@@ -31,8 +33,14 @@ def generate(robot, n_episodes, seed, noise=0.3, noise_prob=0.3):
             ea.append(a)
             exec_a = a.copy()
             if rng.random() < noise_prob:
-                d = ACTION_DIM[robot] - 1
-                exec_a[:d] = np.clip(exec_a[:d] + rng.normal(0, noise, d), -1, 1)
+                exec_a[:g] = np.clip(exec_a[:g] + rng.normal(0, noise, g), -1, 1)
+            # gripper mistakes (premature close / accidental drop) so demos contain recoveries;
+            # labels stay the expert's corrective action
+            if flip_left == 0 and rng.random() < grip_flip_prob:
+                flip_left = int(rng.integers(2, 7))
+            if flip_left > 0:
+                exec_a[g] = -a[g]
+                flip_left -= 1
             done = env.step(exec_a)
         if not env.success:
             continue

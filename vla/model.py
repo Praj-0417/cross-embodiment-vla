@@ -50,6 +50,18 @@ class VLA(nn.Module):
         self.img_pos = nn.Parameter(torch.randn(1, 64, d) * 0.02)
         self.tok = nn.Embedding(len(VOCAB), d)
         self.txt_pos = nn.Parameter(torch.randn(1, TEXT_LEN, d) * 0.02)
+        self.film = nn.Linear(d, 2 * d)
+        nn.init.zeros_(self.film.weight); nn.init.zeros_(self.film.bias)
+        # CNN + spatial-softmax keypoints (instruction-conditioned): gives precise x,y of salient
+        # features (blocks, gripper), which patch tokens alone localise poorly
+        self.cnn = nn.Sequential(nn.Conv2d(3, 32, 5, 2, 2), nn.GELU(), nn.Conv2d(32, 64, 3, 2, 1), nn.GELU(),
+                                 nn.Conv2d(64, 64, 3, 1, 1))
+        self.kp_film = nn.Linear(d, 128)
+        nn.init.zeros_(self.kp_film.weight); nn.init.zeros_(self.kp_film.bias)
+        self.kp_proj = nn.Sequential(nn.Linear(128, d), nn.GELU(), nn.Linear(d, d))
+        g = (torch.arange(16) + 0.5) / 16 * 2 - 1
+        gy, gx = torch.meshgrid(g, g, indexing="ij")
+        self.register_buffer("kp_grid", torch.stack([gx.flatten(), gy.flatten()], -1), persistent=False)
         self.robot_emb = nn.Embedding(nr, d)
         self.type_emb = nn.Embedding(4, d)
         sdims = [STATE_DIM[r] for r in ROBOT_NAMES]
@@ -86,12 +98,25 @@ class VLA(nn.Module):
     def encode(self, img, state, text, robot):
         B = img.shape[0]
         x = img.float() / 127.5 - 1.0
-        p = self.patch(x).flatten(2).transpose(1, 2) + self.img_pos + self.type_emb.weight[3]
-        t = self.tok(text) + self.txt_pos + self.type_emb.weight[2]
+        words = self.tok(text)
+        # FiLM early fusion: the instruction modulates every image patch before the transformer,
+        # so patches of the named block can be picked out (RT-1-style conditioning)
+        wm = (text != 0).float()[..., None]
+        gamma, beta = self.film((words * wm).sum(1) / wm.sum(1).clamp(min=1)).chunk(2, -1)
+        p = self.patch(x).flatten(2).transpose(1, 2)
+        p = p * (1 + gamma[:, None]) + beta[:, None] + self.img_pos + self.type_emb.weight[3]
+        t = words + self.txt_pos + self.type_emb.weight[2]
+        tsum = (words * wm).sum(1) / wm.sum(1).clamp(min=1)
+        f = self.cnn(x)  # (B,64,16,16)
+        kg, kb = self.kp_film(tsum).chunk(2, -1)
+        f = f * (1 + kg[..., None, None]) + kb[..., None, None]
+        att = f.flatten(2).softmax(-1)  # (B,64,256)
+        kp = att @ self.kp_grid  # (B,64,2) expected x,y per channel
+        k_tok = self.kp_proj(kp.flatten(1))[:, None] + self.type_emb.weight[3]
         s = self._proj(self.state_in, state, robot)[:, None] + self.type_emb.weight[1]
         r = self.robot_emb(robot)[:, None] + self.type_emb.weight[0]
-        seq = torch.cat([r, s, t, p], 1)
-        pad = torch.cat([torch.zeros(B, 2, dtype=torch.bool, device=img.device), text == 0,
+        seq = torch.cat([r, s, k_tok, t, p], 1)
+        pad = torch.cat([torch.zeros(B, 3, dtype=torch.bool, device=img.device), text == 0,
                          torch.zeros(B, 64, dtype=torch.bool, device=img.device)], 1)
         ctx = self.enc_norm(self.encoder(seq, src_key_padding_mask=pad))
         return ctx, pad

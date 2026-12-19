@@ -172,7 +172,7 @@ def expert_action(env):
     ee = env.ee()
     if env.held != env.target:
         goal = env.blocks[env.target]
-        close = np.linalg.norm(goal - ee) < 0.03 and env.held is None
+        close = np.linalg.norm(goal - ee) < 0.05 and env.held is None
         grip = 1.0 if close else -1.0
     else:
         goal = ZONE_POS[env.zone]
