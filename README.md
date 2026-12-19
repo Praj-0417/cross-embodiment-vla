@@ -7,6 +7,8 @@ robot arms with different action dimensions**, trained with **flow matching**, w
 Built to study one question: *what is the best way to train one policy across embodiments with
 different action spaces, and does predicting the future help?*
 
+![Expert demonstrations for both robots](assets/env_demo.png)
+
 ## Setup
 
 | | Robot A | Robot B |
