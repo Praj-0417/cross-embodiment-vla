@@ -53,7 +53,10 @@ def evaluate(model, robot, n_episodes, device, exec_steps=4, flow_steps=10):
     steps = np.array([e.t for e in envs if e.success])
     model.train()
     return dict(success=float(succ.mean()), n=n_episodes,
-                mean_steps_success=float(steps.mean()) if len(steps) else None)
+                mean_steps_success=float(steps.mean()) if len(steps) else None,
+                reached_target=float(np.mean([e.grasped_target or e.min_dist_target < 0.08 for e in envs])),
+                grasped_target=float(np.mean([e.grasped_target for e in envs])),
+                grasped_wrong_block=float(np.mean([e.grasped_wrong for e in envs])))
 
 
 def main():

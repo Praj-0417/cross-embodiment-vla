@@ -98,6 +98,10 @@ class ArmEnv:
         self.grip = False
         self.t = 0
         self.success = False
+        # diagnostics only (do not affect dynamics)
+        self.grasped_target = False
+        self.grasped_wrong = False
+        self.min_dist_target = float("inf")
         return self
 
     def ee(self):
@@ -117,6 +121,12 @@ class ArmEnv:
             self.held = None
         if self.held is not None:
             self.blocks[self.held] = ee
+            if self.held == self.target:
+                self.grasped_target = True
+            else:
+                self.grasped_wrong = True
+        if not self.grasped_target:
+            self.min_dist_target = min(self.min_dist_target, float(np.linalg.norm(self.blocks[self.target] - ee)))
         self.t += 1
         in_zone = np.linalg.norm(self.blocks[self.target] - ZONE_POS[self.zone]) < ZONE_R
         self.success = bool(in_zone and self.held != self.target)
