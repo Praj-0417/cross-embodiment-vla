@@ -48,8 +48,7 @@ Runs repeat over 3 seeds.
 
 ## Results
 
-Success rate over 200 fixed evaluation episodes per robot (closed-loop, simulation). Joint-training and
-future-prediction ablations are still running; their results will be added in a future update.
+Success rate over 200 fixed evaluation episodes per robot (closed-loop, simulation).
 
 **Diagnosis (first version, 400 demos, 10k steps):** 5.5% success on robot A. Failure breakdown showed the arm
 reached the target block in only 13% of episodes and grasped a wrong block in 13%. Fixes: gripper-recovery
@@ -67,6 +66,20 @@ demonstrations, FiLM language conditioning of image features, and an instruction
 |---|---|---|---|
 | 3 seeds | 100 | 10k | 11.0% ± 1.2 |
 | 2 seeds | 400 | 15k | 22.5%, 17.5% |
+
+**Cross-embodiment comparison** (pretrained ResNet-18 encoder, robot A 1,600 demos, robot B 400 demos, 15k steps,
+1 seed, 200 episodes per robot; differences of a few points are within noise, about ±3 points):
+
+| Setup | Robot A | Robot B |
+|---|---|---|
+| separate model per robot | 35.5% | 28.0% |
+| joint, shared action head | 33.5% | 32.0% |
+| joint, robot-specific heads | 36.0% | 28.0% |
+| joint, shared head + future-frame prediction | 36.0% | **36.5%** |
+| joint, robot-specific heads + future-frame prediction | 34.0% | 34.0% |
+
+In this single-seed run, the low-data robot B scored highest with joint training plus the future-prediction
+objective (36.5% vs 28.0% separately); more seeds are needed to confirm it.
 
 Related work this is a small-scale study of: Octo, CrossFormer and HPT (cross-embodiment policies); π0 and SmolVLA
 (flow-matching VLAs); GR-1 and UniPi (future prediction for control).
