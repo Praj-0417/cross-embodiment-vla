@@ -48,7 +48,28 @@ Runs repeat over 3 seeds.
 
 ## Results
 
-Experiments are in progress. Results will be added in a future update.
+Success rate over 200 fixed evaluation episodes per robot (closed-loop, simulation). Joint-training and
+future-prediction ablations are still running; their results will be added in a future update.
+
+**Diagnosis (first version, 400 demos, 10k steps):** 5.5% success on robot A. Failure breakdown showed the arm
+reached the target block in only 13% of episodes and grasped a wrong block in 13%. Fixes: gripper-recovery
+demonstrations, FiLM language conditioning of image features, and an instruction-conditioned spatial-softmax keypoint token.
+
+| Robot A, separate model | Demos | Steps | Success |
+|---|---|---|---|
+| scratch encoder (3 seeds) | 400 | 10k | 21.8% ± 1.2 |
+| scratch encoder | 400 | 20k | 20.0% |
+| scratch encoder | 1,600 | 20k | 26.5% |
+| scratch encoder (2 seeds) | 1,600 | 15k | 25.5%, 26.5% |
+| **pretrained ResNet-18 encoder** (1 seed) | 1,600 | 15k | **35.5%** |
+
+| Robot B, separate model, scratch encoder | Demos | Steps | Success |
+|---|---|---|---|
+| 3 seeds | 100 | 10k | 11.0% ± 1.2 |
+| 2 seeds | 400 | 15k | 22.5%, 17.5% |
+
+Related work this is a small-scale study of: Octo, CrossFormer and HPT (cross-embodiment policies); π0 and SmolVLA
+(flow-matching VLAs); GR-1 and UniPi (future prediction for control).
 
 ## Usage
 

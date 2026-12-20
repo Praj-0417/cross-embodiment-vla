@@ -42,7 +42,7 @@ def timestep_embedding(t, dim):
 
 class VLA(nn.Module):
     def __init__(self, d=128, enc_layers=4, dec_layers=3, heads=4, horizon=8,
-                 head_type="shared", future=False):
+                 head_type="shared", future=False, vision="scratch"):
         super().__init__()
         self.d, self.H, self.head_type, self.future_on = d, horizon, head_type, future
         nr = len(ROBOT_NAMES)
@@ -62,6 +62,21 @@ class VLA(nn.Module):
         g = (torch.arange(16) + 0.5) / 16 * 2 - 1
         gy, gx = torch.meshgrid(g, g, indexing="ij")
         self.register_buffer("kp_grid", torch.stack([gx.flatten(), gy.flatten()], -1), persistent=False)
+        self.vision = vision
+        if vision == "resnet18":
+            # ImageNet-pretrained ResNet-18 trunk, fine-tuned: stem+layer1 -> 16x16x64 (keypoints),
+            # layer2 -> 8x8x128 (image tokens). Replaces the scratch patch embedding and CNN.
+            import torchvision
+            rn = torchvision.models.resnet18(weights=torchvision.models.ResNet18_Weights.IMAGENET1K_V1)
+            self.rn_stem = nn.Sequential(rn.conv1, rn.bn1, rn.relu, rn.maxpool, rn.layer1)
+            self.rn_layer2 = rn.layer2
+            self.rn_proj = nn.Linear(128, d)
+            self.rn_kp = nn.Conv2d(64, 64, 1)
+            del self.patch, self.cnn
+            self.register_buffer("im_mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1), persistent=False)
+            self.register_buffer("im_std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1), persistent=False)
+        elif vision != "scratch":
+            raise ValueError(vision)
         self.robot_emb = nn.Embedding(nr, d)
         self.type_emb = nn.Embedding(4, d)
         sdims = [STATE_DIM[r] for r in ROBOT_NAMES]
@@ -103,11 +118,20 @@ class VLA(nn.Module):
         # so patches of the named block can be picked out (RT-1-style conditioning)
         wm = (text != 0).float()[..., None]
         gamma, beta = self.film((words * wm).sum(1) / wm.sum(1).clamp(min=1)).chunk(2, -1)
-        p = self.patch(x).flatten(2).transpose(1, 2)
-        p = p * (1 + gamma[:, None]) + beta[:, None] + self.img_pos + self.type_emb.weight[3]
+        if self.vision == "scratch":
+            p = self.patch(x).flatten(2).transpose(1, 2)
+            p = p * (1 + gamma[:, None]) + beta[:, None] + self.img_pos + self.type_emb.weight[3]
         t = words + self.txt_pos + self.type_emb.weight[2]
         tsum = (words * wm).sum(1) / wm.sum(1).clamp(min=1)
-        f = self.cnn(x)  # (B,64,16,16)
+        if self.vision == "resnet18":
+            z = (img.float() / 255.0 - self.im_mean) / self.im_std
+            f = self.rn_stem(z)  # (B,64,16,16) pretrained low-level features -> keypoints
+            g = self.rn_layer2(f)  # (B,128,8,8) -> 64 tokens
+            p = self.rn_proj(g.flatten(2).transpose(1, 2))
+            p = p * (1 + gamma[:, None]) + beta[:, None] + self.img_pos + self.type_emb.weight[3]
+            f = self.rn_kp(f)
+        else:
+            f = self.cnn(x)  # (B,64,16,16)
         kg, kb = self.kp_film(tsum).chunk(2, -1)
         f = f * (1 + kg[..., None, None]) + kb[..., None, None]
         att = f.flatten(2).softmax(-1)  # (B,64,256)

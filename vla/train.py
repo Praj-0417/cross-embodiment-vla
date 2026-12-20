@@ -65,6 +65,7 @@ def main():
     ap.add_argument("--robots", nargs="+", default=["A", "B"])
     ap.add_argument("--head", default="shared", choices=["shared", "specific"])
     ap.add_argument("--future", action="store_true")
+    ap.add_argument("--vision", default="scratch", choices=["scratch", "resnet18"])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--steps", type=int, default=10000)
     ap.add_argument("--batch", type=int, default=128)
@@ -87,7 +88,7 @@ def main():
     data = GPUData(args.robots, args.horizon, dev, {"A": args.episodes_A, "B": args.episodes_B})
     for r in args.robots:
         print(f"robot {r}: {data.parts[r]['n_ep']} episodes, {data.parts[r]['N']} frames")
-    model = VLA(horizon=args.horizon, head_type=args.head, future=args.future).to(dev)
+    model = VLA(horizon=args.horizon, head_type=args.head, future=args.future, vision=args.vision).to(dev)
     print(f"params: {sum(p.numel() for p in model.parameters()) / 1e6:.2f}M")
     opt = torch.optim.AdamW(model.parameters(), lr=args.lr, weight_decay=0.01)
     warm = 500

@@ -15,7 +15,7 @@ ap.add_argument("--exec_steps", type=int, default=4)
 args = ap.parse_args()
 d = os.path.join(RUNS_DIR, args.run)
 cfg = json.load(open(os.path.join(d, "config.json")))
-m = VLA(horizon=cfg["horizon"], head_type=cfg["head"], future=cfg["future"]).cuda()
+m = VLA(horizon=cfg["horizon"], head_type=cfg["head"], future=cfg["future"], vision=cfg.get("vision", "scratch")).cuda()
 m.load_state_dict(torch.load(os.path.join(d, "model.pt"), map_location="cuda"))
 for r in cfg["robots"]:
     print(r, evaluate(m, r, args.episodes, "cuda", exec_steps=args.exec_steps))

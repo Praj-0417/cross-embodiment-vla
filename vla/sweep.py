@@ -25,14 +25,16 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     ap.add_argument("--configs", nargs="+", default=list(CONFIGS))
-    ap.add_argument("extra", nargs=argparse.REMAINDER, help="extra args passed to vla.train")
-    args = ap.parse_args()
+    ap.add_argument("--suffix", default="", help="appended to run names, e.g. _r18")
+    args, extra = ap.parse_known_args()  # unknown args (e.g. --steps 15000) are passed to vla.train
+    args.extra = extra
     for seed in args.seeds:
-        for name in args.configs:
+        for base in args.configs:
+            name = base + args.suffix
             if os.path.exists(os.path.join(RUNS_DIR, f"{name}_s{seed}", "results.json")):
                 print(f"skip {name} s{seed}", flush=True)
                 continue
-            cmd = [sys.executable, "-u", "-m", "vla.train", "--name", name, "--seed", str(seed)] + CONFIGS[name] + args.extra
+            cmd = [sys.executable, "-u", "-m", "vla.train", "--name", name, "--seed", str(seed)] + CONFIGS[base] + args.extra
             print(">>", " ".join(cmd), flush=True)
             rc = subprocess.call(cmd)
             print(f"<< {name} s{seed} exit {rc}", flush=True)
